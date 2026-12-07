@@ -1,0 +1,13 @@
+# Dependencies
+node_modules/
+dashboard/node_modules/
+dashboard/dist/
+
+# Large rendered media & temp files (GitHub rejects files > 100 MB)
+out/
+*.mp4
+*.wav
+*.mp3
+_segs/
+_cache/
+.remotion/
