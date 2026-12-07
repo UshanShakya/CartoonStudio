@@ -16,15 +16,16 @@ The style reference is a channel studied privately (`references/`: STYLE_BIBLE.m
 - Never say the channel's name in a voice-over or description.
 
 User rules that apply:
-- Stickman-style word-by-word captions ON for all new shorts (1-3 words at a time, bold white sans, thick black outline, lower-middle, synced to `words.json` using `src/components/Captions.tsx`). (Exception: keep "The Billionaire's Server" / `sim` without captions as rendered.)
+- Stickman-style animated on-screen text ON for all new shorts: `<Captions />` (bold uppercase white + gold active word, generous word spacing, spring pop-in, synced to `words.json`) + tilted `<Callout />` labels on key beats (`src/components/Captions.tsx`). (Exception: keep "The Billionaire's Server" / `sim` without captions as rendered.)
 - English only.
-- Voice: one steady tone.
+- Voice: one steady tone (`edge-tts` `en-US-AndrewNeural` `+18%`, `boundary="WordBoundary"`).
 - Jokes are researched real facts.
-- Standard mix: music +3 dB, SFX -6 dB, voice unchanged.
-- Final export 2K vertical: 1440x2560, `--scale 1.3333`.
-- Opus max verifies every check.
-- Save after every step.
-- "Just do it" once the script is approved.
+- Standard mix: music +3 dB, SFX -6 dB, voice unchanged, normalized to `-14 LUFS`.
+- **Mandatory All-Shot QA Still Check BEFORE rendering:** Run `node scripts/qa-stills.mjs <Comp> out/<slug>/stills/qa_ <one_frame_per_shot> 0.5` and inspect EVERY shot image to catch clipping, blocked faces, or awkward props before starting the full render.
+- **Clean Props & Character Motion:** Prefer crisp 2D plum-ink vector prop cards (`src/components/HeroProps.ts`) and handheld props over blocky 3D primitives; use `idleMotion()` for natural breathing/bobbing; always use transparent radial-gradient soft contact shadows (never unbacked multiply quads).
+- **WebGL Stability & Chunked Renders:** Always keep `<EffectComposer multisampling={4}>` (never `0`, which produces blank blue frames with `InkPass`). Render in 4 chunks (`--frames ... --concurrency 2 --gl angle`), updating `projects.json` `progress` after each chunk so the user's React Creator App updates live, then stitch + upscale cleanly to 2K (`1440x2560`) via `ffmpeg`.
+- **Servers & Git:** Never start the dashboard servers unprompted (user runs `npm run dashboard`). Commit every completed change/feature cleanly to git (repo-local personal config).
+- "Just do it" once the script is approved (or when triggered from a dashboard draft).
 
 ## Pipeline
 1. **Topic and facts.** Pick one surprising true story with a physical cause and effect (it should be visual), plus a simple everyday analogy that explains it.
