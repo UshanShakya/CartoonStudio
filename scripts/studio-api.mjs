@@ -1,10 +1,12 @@
 // Local API server for the React + Vite Cartoon Shorts Creator App (port 3031).
-// Auto-discovers shorts in out/<slug>/ + <slug>-short/, persists metadata in projects.json,
-// streams MP4/WAV/JPG with HTTP byte-range support, and streams live Remotion render progress via SSE.
+// - Auto-discovers shorts in out/<slug>/ + <slug>-short/, persists metadata & social copy in projects.json
+// - Streams MP4/WAV/JPG with HTTP byte-range support
+// - Supports clean project deletion (tracker-only or full files)
+// - Auto-detects OpenAI Codex CLI and streams live `codex exec` generation via SSE
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 
 const ROOT = path.resolve(process.cwd());
 const OUT_DIR = path.join(ROOT, "out");
@@ -35,6 +37,19 @@ function writeManifest(data) {
   fs.writeFileSync(PROJECTS_FILE, JSON.stringify(data, null, 2), "utf8");
 }
 
+function checkCodex() {
+  try {
+    const cmd = process.platform === "win32" ? "where" : "which";
+    const r = spawnSync(cmd, ["codex"], { encoding: "utf8", timeout: 3000 });
+    if (r.status === 0 && r.stdout.trim()) {
+      return { available: true, path: r.stdout.trim().split(/\r?\n/)[0] };
+    }
+  } catch {
+    // ignore
+  }
+  return { available: false, path: null };
+}
+
 function scanProjects() {
   const saved = readManifest();
   const slugs = new Set(Object.keys(saved));
@@ -53,11 +68,12 @@ function scanProjects() {
   const projects = [];
   for (const slug of slugs) {
     const meta = saved[slug] || {};
+    if (meta.hidden) continue;
+
     const outPath = path.join(OUT_DIR, slug);
     const shortPath = path.join(ROOT, `${slug}-short`);
     const srcPath = path.join(ROOT, "src", "videos", slug);
 
-    // Find rendered mp4 (prefer *_2k.mp4, else largest mp4 excluding part*.mp4)
     let videoFile = null;
     let videoSize = 0;
     let updatedAt = meta.updatedAt || null;
@@ -89,7 +105,6 @@ function scanProjects() {
       }
     }
 
-    // Script & audio
     let scriptText = "";
     const scriptFile = path.join(shortPath, "SCRIPT.md");
     if (fs.existsSync(scriptFile)) {
@@ -102,7 +117,6 @@ function scanProjects() {
       ? `/media/${slug}-short/audio/mix.wav`
       : null;
 
-    // Extract default title from SCRIPT.md H1 if not saved
     let defaultTitle = slug.charAt(0).toUpperCase() + slug.slice(1);
     const m = scriptText.match(/^#\s+"?([^"\n—]+)"?/m);
     if (m) defaultTitle = m[1].trim();
@@ -118,6 +132,7 @@ function scanProjects() {
       durationSec: meta.durationSec || (slug === "sim" ? 66.37 : null),
       resolution: meta.resolution || (videoFile ? "1440×2560 (2K)" : "1440×2560"),
       notes: meta.notes || "",
+      social: meta.social || { hook: "", caption: "", hashtags: "" },
       links: meta.links || { youtube: "", tiktok: "", reels: "" },
       tags: meta.tags || [],
       videoUrl: videoFile,
@@ -187,6 +202,12 @@ const server = http.createServer((req, res) => {
     return;
   }
 
+  if (url.pathname === "/api/agent/status" && req.method === "GET") {
+    res.writeHead(200, { "Content-Type": "application/json" });
+    res.end(JSON.stringify({ codex: checkCodex() }));
+    return;
+  }
+
   if (url.pathname === "/api/projects" && req.method === "GET") {
     res.writeHead(200, { "Content-Type": "application/json" });
     res.end(JSON.stringify(scanProjects()));
@@ -209,6 +230,7 @@ const server = http.createServer((req, res) => {
           status: payload.status || "Draft",
           captions: payload.captions ?? true,
           notes: payload.notes || "",
+          social: payload.social || { hook: "", caption: "", hashtags: "" },
           tags: payload.tags || [],
           links: payload.links || { youtube: "", tiktok: "", reels: "" },
           updatedAt: new Date().toISOString(),
@@ -244,7 +266,77 @@ const server = http.createServer((req, res) => {
     return;
   }
 
-  // Live SSE render stream for any composition
+  // Clean DELETE endpoint: ?files=1 also deletes out/<slug>/ and <slug>-short/
+  if (url.pathname.startsWith("/api/projects/") && req.method === "DELETE") {
+    const slug = decodeURIComponent(url.pathname.slice("/api/projects/".length)).replace(/[^a-zA-Z0-9_-]/g, "");
+    const deleteFiles = url.searchParams.get("files") === "1";
+    const saved = readManifest();
+
+    if (deleteFiles && slug) {
+      const outPath = path.join(OUT_DIR, slug);
+      const shortPath = path.join(ROOT, `${slug}-short`);
+      if (fs.existsSync(outPath)) fs.rmSync(outPath, { recursive: true, force: true });
+      if (fs.existsSync(shortPath)) fs.rmSync(shortPath, { recursive: true, force: true });
+      delete saved[slug];
+    } else if (slug) {
+      // If folders still exist on disk, mark hidden so auto-discovery doesn't resurrect it
+      const hasDisk = fs.existsSync(path.join(OUT_DIR, slug)) || fs.existsSync(path.join(ROOT, `${slug}-short`));
+      if (hasDisk) saved[slug] = { ...(saved[slug] || {}), hidden: true };
+      else delete saved[slug];
+    }
+
+    writeManifest(saved);
+    res.writeHead(200, { "Content-Type": "application/json" });
+    res.end(JSON.stringify({ ok: true, slug, deletedFiles: deleteFiles }));
+    return;
+  }
+
+  // Live SSE Codex generation for any draft!
+  if (url.pathname.startsWith("/api/agent/generate/") && req.method === "GET") {
+    const slug = decodeURIComponent(url.pathname.slice("/api/agent/generate/".length));
+    res.writeHead(200, {
+      "Content-Type": "text/event-stream",
+      "Cache-Control": "no-cache",
+      Connection: "keep-alive",
+    });
+    const send = (obj) => res.write(`data: ${JSON.stringify(obj)}\n\n`);
+    const codex = checkCodex();
+    if (!codex.available) {
+      send({ phase: "error", message: "Codex CLI not found on PATH. Install with: npm i -g @openai/codex" });
+      res.end();
+      return;
+    }
+
+    const saved = readManifest();
+    const meta = saved[slug] || { title: slug };
+    const prompt = [
+      `Use the cartoon-3d-short skill in .agents/skills/cartoon-3d-short/SKILL.md to generate the short for draft "${slug}" in projects.json.`,
+      `Title: "${meta.title || slug}".`,
+      meta.notes ? `User notes: ${meta.notes}` : "",
+      `Follow every rule in SKILL.md: generate SCRIPT.md, voice.wav + words.json, social hook/caption/hashtags in projects.json, 3D world + animated captions, mandatory all-shot QA stills (scripts/qa-stills.mjs), audio mix (-14 LUFS), 4-chunk render updating projects.json progress live, final 2K MP4, and commit to git.`,
+    ]
+      .filter(Boolean)
+      .join(" ");
+
+    send({ phase: "starting", message: `Launching Codex CLI for "${meta.title || slug}"...` });
+
+    const child = spawn("codex", ["exec", "--full-auto", prompt], { cwd: ROOT, shell: true });
+    const onChunk = (buf) => {
+      for (const line of buf.toString().split(/\r?\n/)) {
+        if (line.trim()) send({ phase: "log", message: line.trim() });
+      }
+    };
+    child.stdout.on("data", onChunk);
+    child.stderr.on("data", onChunk);
+    child.on("close", (code) => {
+      send({ phase: code === 0 ? "done" : "error", code, message: code === 0 ? "Codex generation complete!" : `Codex exited with code ${code}` });
+      res.end();
+    });
+    req.on("close", () => child.kill());
+    return;
+  }
+
+  // Live SSE Remotion re-render stream
   if (url.pathname.startsWith("/api/render/") && req.method === "GET") {
     const compId = decodeURIComponent(url.pathname.slice("/api/render/".length));
     const slug = url.searchParams.get("slug") || "sim";

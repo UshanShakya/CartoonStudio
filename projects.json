@@ -1,4 +1,29 @@
 {
+  "sim": {
+    "title": "The Billionaire's Server",
+    "status": "Ready",
+    "captions": false,
+    "compositionId": "SimShort",
+    "durationSec": 66.37,
+    "notes": "First short — kept without captions as requested.",
+    "social": {
+      "hook": "You might be an unpaid background character inside a billionaire's favorite video game.",
+      "caption": "Ever wonder why physics has a speed limit and tiny particles only render when you look? Oxford philosopher Nick Bostrom did the math in 2003 — and real Silicon Valley billionaires even hired scientists to check if we're trapped in a simulation. Someone upstairs definitely bought the deluxe edition.",
+      "hashtags": "#simulationtheory #nickbostrom #physics #mindblown #animatedshorts #storytime #sciencefacts #shorts"
+    },
+    "tags": [
+      "simulation",
+      "philosophy",
+      "science"
+    ],
+    "links": {
+      "youtube": "",
+      "tiktok": "",
+      "reels": ""
+    },
+    "progress": null,
+    "updatedAt": "2026-12-07T08:32:00.000Z"
+  },
   "what-if-electirity-was-never-invented": {
     "title": "What if electirity was never invented.",
     "status": "Ready",
@@ -6,6 +31,11 @@
     "compositionId": "ElecShort",
     "durationSec": 64.3,
     "notes": "Steampunk 3D world with animated stickman on-screen text & floating callouts.",
+    "social": {
+      "hook": "If electricity was never invented, your morning alarm would be a guy tapping on your window with a stick.",
+      "caption": "No phones, no Wi-Fi, underground air-tube mail, 300-pound blocks of lake ice for your milk, and foot-pedal dentist drills. Here's what 2026 would actually look like if Michael Faraday never discovered electromagnetic induction in 1831.",
+      "hashtags": "#whatif #historyfacts #steampunk #science #alternatehistory #animatedshorts #funfacts #shorts"
+    },
     "tags": [
       "history",
       "science",
@@ -27,6 +57,11 @@
     "compositionId": "TwinShort",
     "durationSec": 59.53,
     "notes": "The Man Who Returned Younger Than His Twin — Einstein's Twin Paradox with crisp 2D hero props, idle motion, and well-spaced animated captions.",
+    "social": {
+      "hook": "Two brothers were born on the same day—but somehow, one ended up 45 years older than the other.",
+      "caption": "He promised his twin brother he'd be back from space in 5 years. When he landed, his identical twin was 75 years old. Einstein's time dilation means travelling near the speed of light doesn't just move you through space—it sends you into the future.",
+      "hashtags": "#twinparadox #einstein #timedilation #spacefacts #relativity #physics #animatedshorts #shorts"
+    },
     "tags": [
       "space",
       "physics",

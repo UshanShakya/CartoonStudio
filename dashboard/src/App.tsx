@@ -13,9 +13,20 @@ import {
   Download,
   Subtitles,
   Check,
+  Trash2,
+  Sparkles,
+  Copy,
+  Terminal,
+  Bot,
 } from "lucide-react";
 
 type Status = "Draft" | "Rendering" | "Ready" | "Posted";
+
+type SocialCopy = {
+  hook: string;
+  caption: string;
+  hashtags: string;
+};
 
 type Project = {
   slug: string;
@@ -26,6 +37,7 @@ type Project = {
   durationSec: number | null;
   resolution: string;
   notes: string;
+  social: SocialCopy;
   links: { youtube: string; tiktok: string; reels: string };
   tags: string[];
   videoUrl: string | null;
@@ -59,8 +71,16 @@ export default function App() {
   const [filter, setFilter] = useState<string>("All");
   const [query, setQuery] = useState("");
   const [selectedSlug, setSelectedSlug] = useState<string | null>(null);
-  const [tab, setTab] = useState<"overview" | "script" | "audio" | "stills">("overview");
+  const [tab, setTab] = useState<"overview" | "social" | "script" | "audio" | "stills">("overview");
   const [showNew, setShowNew] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState<Project | null>(null);
+  const [showCodexInfo, setShowCodexInfo] = useState(false);
+
+  // Codex CLI detection
+  const [codexStatus, setCodexStatus] = useState<{ available: boolean; path: string | null }>({
+    available: false,
+    path: null,
+  });
 
   // Editable detail fields
   const [draftTitle, setDraftTitle] = useState("");
@@ -68,17 +88,20 @@ export default function App() {
   const [draftCaptions, setDraftCaptions] = useState(true);
   const [draftNotes, setDraftNotes] = useState("");
   const [draftLinks, setDraftLinks] = useState({ youtube: "", tiktok: "", reels: "" });
+  const [draftSocial, setDraftSocial] = useState<SocialCopy>({ hook: "", caption: "", hashtags: "" });
   const [saving, setSaving] = useState(false);
   const [savedToast, setSavedToast] = useState(false);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   // New project form
   const [newTitle, setNewTitle] = useState("");
   const [newNotes, setNewNotes] = useState("");
   const [newCaptions, setNewCaptions] = useState(true);
 
-  // Live SSE render state
+  // Live SSE render / Codex agent state
   const [renderState, setRenderState] = useState<{
     active: boolean;
+    label: string;
     current: number;
     total: number;
     message: string;
@@ -95,8 +118,19 @@ export default function App() {
     }
   };
 
+  const checkCodex = async () => {
+    try {
+      const res = await fetch("/api/agent/status");
+      const data = await res.json();
+      if (data?.codex) setCodexStatus(data.codex);
+    } catch {
+      // ignore
+    }
+  };
+
   useEffect(() => {
     loadProjects(false);
+    checkCodex();
     const id = setInterval(() => loadProjects(true), 4000);
     return () => clearInterval(id);
   }, []);
@@ -117,6 +151,11 @@ export default function App() {
         tiktok: selected.links?.tiktok || "",
         reels: selected.links?.reels || "",
       });
+      setDraftSocial({
+        hook: selected.social?.hook || "",
+        caption: selected.social?.caption || "",
+        hashtags: selected.social?.hashtags || "",
+      });
       setTab("overview");
     }
   }, [selected?.slug]);
@@ -126,7 +165,12 @@ export default function App() {
       if (filter !== "All" && p.status !== filter) return false;
       if (query.trim()) {
         const q = query.toLowerCase();
-        return p.title.toLowerCase().includes(q) || p.slug.toLowerCase().includes(q) || p.notes.toLowerCase().includes(q);
+        return (
+          p.title.toLowerCase().includes(q) ||
+          p.slug.toLowerCase().includes(q) ||
+          p.notes.toLowerCase().includes(q) ||
+          (p.social?.hashtags || "").toLowerCase().includes(q)
+        );
       }
       return true;
     });
@@ -134,6 +178,13 @@ export default function App() {
 
   const totalBytes = useMemo(() => projects.reduce((acc, p) => acc + (p.videoSize || 0), 0), [projects]);
   const readyCount = useMemo(() => projects.filter((p) => p.status === "Ready" || p.status === "Posted").length, [projects]);
+
+  const copyText = async (key: string, text: string) => {
+    if (!text) return;
+    await navigator.clipboard.writeText(text);
+    setCopiedKey(key);
+    setTimeout(() => setCopiedKey(null), 1600);
+  };
 
   const saveMeta = async () => {
     if (!selected) return;
@@ -148,9 +199,10 @@ export default function App() {
           captions: draftCaptions,
           notes: draftNotes,
           links: draftLinks,
+          social: draftSocial,
         }),
       });
-      await loadProjects();
+      await loadProjects(true);
       setSavedToast(true);
       setTimeout(() => setSavedToast(false), 1800);
     } finally {
@@ -175,25 +227,40 @@ export default function App() {
     setNewNotes("");
     setNewCaptions(true);
     setShowNew(false);
-    await loadProjects();
+    await loadProjects(true);
+  };
+
+  const deleteProject = async (p: Project, deleteFiles: boolean) => {
+    await fetch(`/api/projects/${encodeURIComponent(p.slug)}${deleteFiles ? "?files=1" : ""}`, {
+      method: "DELETE",
+    });
+    setConfirmDelete(null);
+    if (selectedSlug === p.slug) setSelectedSlug(null);
+    await loadProjects(true);
   };
 
   const startLiveRender = (p: Project) => {
-    setRenderState({ active: true, current: 0, total: 100, message: `Starting ${p.compositionId}...` });
+    setRenderState({ active: true, label: "Live Render Progress", current: 0, total: 100, message: `Starting ${p.compositionId}...` });
     const es = new EventSource(`/api/render/${encodeURIComponent(p.compositionId)}?slug=${encodeURIComponent(p.slug)}`);
     es.onmessage = (ev) => {
       const d = JSON.parse(ev.data);
       if (d.phase === "rendering") {
-        setRenderState({ active: true, current: d.current, total: d.total, message: d.message });
+        setRenderState({ active: true, label: "Live Render Progress", current: d.current, total: d.total, message: d.message });
       } else if (d.phase === "done") {
-        setRenderState({ active: false, current: 100, total: 100, message: "Render complete!" });
+        setRenderState({ active: false, label: "Live Render Progress", current: 100, total: 100, message: "Render complete!" });
         es.close();
-        loadProjects();
+        loadProjects(true);
       } else if (d.phase === "error") {
-        setRenderState({ active: false, current: 0, total: 100, message: `Render failed (code ${d.code})` });
+        setRenderState({ active: false, label: "Live Render Progress", current: 0, total: 100, message: `Render failed (code ${d.code})` });
         es.close();
       } else if (d.message) {
-        setRenderState((prev) => ({ active: true, current: prev?.current || 0, total: prev?.total || 100, message: d.message }));
+        setRenderState((prev) => ({
+          active: true,
+          label: "Live Render Progress",
+          current: prev?.current || 0,
+          total: prev?.total || 100,
+          message: d.message,
+        }));
       }
     };
     es.onerror = () => {
@@ -201,6 +268,41 @@ export default function App() {
       setRenderState((prev) => (prev ? { ...prev, active: false, message: "Connection closed" } : null));
     };
   };
+
+  const startCodexGenerate = (p: Project) => {
+    if (!codexStatus.available) {
+      setShowCodexInfo(true);
+      return;
+    }
+    setRenderState({ active: true, label: "Codex Live Generation", current: 15, total: 100, message: `Launching Codex CLI for "${p.title}"...` });
+    const es = new EventSource(`/api/agent/generate/${encodeURIComponent(p.slug)}`);
+    es.onmessage = (ev) => {
+      const d = JSON.parse(ev.data);
+      if (d.phase === "done") {
+        setRenderState({ active: false, label: "Codex Live Generation", current: 100, total: 100, message: d.message || "Codex finished!" });
+        es.close();
+        loadProjects(true);
+      } else if (d.phase === "error") {
+        setRenderState({ active: false, label: "Codex Live Generation", current: 0, total: 100, message: d.message || "Codex error" });
+        es.close();
+      } else if (d.message) {
+        setRenderState((prev) => ({
+          active: true,
+          label: "Codex Live Generation",
+          current: Math.min(92, (prev?.current || 15) + 2),
+          total: 100,
+          message: d.message,
+        }));
+      }
+    };
+    es.onerror = () => {
+      es.close();
+      setRenderState((prev) => (prev ? { ...prev, active: false, message: "Codex stream closed" } : null));
+    };
+  };
+
+  const agentPromptFor = (p: Project) =>
+    `Use the cartoon-3d-short skill to generate the short for draft "${p.slug}" ("${p.title}") from projects.json, including animated captions, social hook/caption/hashtags, all-shot QA stills, and 2K MP4.`;
 
   return (
     <div className="app-shell">
@@ -211,11 +313,22 @@ export default function App() {
           </div>
           <div>
             <h1>Cartoon Shorts Studio</h1>
-            <p>Track renders, scripts, audio mixes, captions, and uploads</p>
+            <p>Track renders, scripts, social copy, audio mixes, and Codex runs</p>
           </div>
         </div>
-        <div style={{ display: "flex", gap: 10 }}>
-          <button className="btn" onClick={loadProjects}>
+        <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
+          <button
+            className={`btn ${codexStatus.available ? "btn-codex-on" : ""}`}
+            onClick={() => {
+              checkCodex();
+              setShowCodexInfo(true);
+            }}
+            title="Check OpenAI Codex CLI connection"
+          >
+            <Bot size={15} />
+            {codexStatus.available ? "Codex Connected" : "Connect Codex"}
+          </button>
+          <button className="btn" onClick={() => loadProjects(false)}>
             <RefreshCw size={15} /> Refresh
           </button>
           <button className="btn btn-primary" onClick={() => setShowNew(true)}>
@@ -253,7 +366,7 @@ export default function App() {
         </div>
         <div className="search-box">
           <Search size={15} color="#93a0b8" />
-          <input placeholder="Search shorts or notes..." value={query} onChange={(e) => setQuery(e.target.value)} />
+          <input placeholder="Search shorts, notes, hashtags..." value={query} onChange={(e) => setQuery(e.target.value)} />
         </div>
       </div>
 
@@ -304,27 +417,50 @@ export default function App() {
               {selected.videoUrl ? (
                 <video key={selected.videoUrl} className="video-player" src={selected.videoUrl} controls playsInline />
               ) : (
-                <div className="video-player" style={{ display: "grid", placeItems: "center", color: "var(--muted)" }}>
-                  Not rendered yet
+                <div className="video-player" style={{ display: "grid", placeItems: "center", color: "var(--muted)", textAlign: "center", padding: 20 }}>
+                  <div>
+                    <div style={{ marginBottom: 10 }}>Not rendered yet</div>
+                    <button className="btn btn-primary" disabled={renderState?.active} onClick={() => startCodexGenerate(selected)}>
+                      <Bot size={15} /> {codexStatus.available ? "Generate with Codex" : "Connect Codex"}
+                    </button>
+                  </div>
                 </div>
               )}
-              <div style={{ display: "flex", gap: 8, width: "100%" }}>
+
+              <div style={{ display: "flex", gap: 8, width: "100%", flexWrap: "wrap" }}>
                 {selected.videoUrl && (
                   <a className="btn" style={{ flex: 1, justifyContent: "center", textDecoration: "none" }} href={selected.videoUrl} download>
-                    <Download size={14} /> Download MP4
+                    <Download size={14} /> Download
                   </a>
                 )}
-                {selected.hasCode && (
+                {selected.hasCode ? (
                   <button
                     className="btn btn-primary"
                     style={{ flex: 1, justifyContent: "center" }}
                     disabled={renderState?.active}
                     onClick={() => startLiveRender(selected)}
                   >
-                    <Play size={14} /> {renderState?.active ? "Rendering..." : "Re-Render"}
+                    <Play size={14} /> {renderState?.active ? "Working..." : "Re-Render"}
+                  </button>
+                ) : (
+                  <button
+                    className="btn btn-primary"
+                    style={{ flex: 1, justifyContent: "center" }}
+                    disabled={renderState?.active}
+                    onClick={() => startCodexGenerate(selected)}
+                  >
+                    <Bot size={14} /> Generate w/ Codex
                   </button>
                 )}
               </div>
+
+              <button
+                className="btn"
+                style={{ width: "100%", justifyContent: "center", fontSize: 12 }}
+                onClick={() => copyText("prompt", agentPromptFor(selected))}
+              >
+                {copiedKey === "prompt" ? <><Check size={14} /> Copied Prompt!</> : <><Terminal size={14} /> Copy Agent Prompt (AGY / Codex)</>}
+              </button>
             </div>
 
             <div className="modal-right">
@@ -335,15 +471,25 @@ export default function App() {
                     slug: <code>{selected.slug}</code> • comp: <code>{selected.compositionId}</code> • {fmtSize(selected.videoSize)}
                   </div>
                 </div>
-                <button className="btn" onClick={() => setSelectedSlug(null)} style={{ padding: 8 }}>
-                  <X size={16} />
-                </button>
+                <div style={{ display: "flex", gap: 8 }}>
+                  <button
+                    className="btn btn-danger-ghost"
+                    onClick={() => setConfirmDelete(selected)}
+                    title="Delete short"
+                    style={{ padding: 8 }}
+                  >
+                    <Trash2 size={16} />
+                  </button>
+                  <button className="btn" onClick={() => setSelectedSlug(null)} style={{ padding: 8 }}>
+                    <X size={16} />
+                  </button>
+                </div>
               </div>
 
               {renderState && (
                 <div className="progress-box">
                   <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12 }}>
-                    <strong>Live Render Progress</strong>
+                    <strong>{renderState.label}</strong>
                     <span>{renderState.total ? Math.round((renderState.current / renderState.total) * 100) : 0}%</span>
                   </div>
                   <div className="progress-bar-bg">
@@ -359,6 +505,9 @@ export default function App() {
               <div className="tabs">
                 <button className={`tab ${tab === "overview" ? "active" : ""}`} onClick={() => setTab("overview")}>
                   <Settings size={13} style={{ marginRight: 5 }} /> Tracker
+                </button>
+                <button className={`tab ${tab === "social" ? "active" : ""}`} onClick={() => setTab("social")}>
+                  <Sparkles size={13} style={{ marginRight: 5 }} /> Post / Social
                 </button>
                 <button className={`tab ${tab === "script" ? "active" : ""}`} onClick={() => setTab("script")}>
                   <FileText size={13} style={{ marginRight: 5 }} /> Script
@@ -440,6 +589,67 @@ export default function App() {
                 </div>
               )}
 
+              {tab === "social" && (
+                <div>
+                  <div className="field">
+                    <div className="field-row">
+                      <label>Hook (First 3 Seconds)</label>
+                      <button type="button" className="copy-mini" onClick={() => copyText("hook", draftSocial.hook)}>
+                        {copiedKey === "hook" ? <><Check size={12} /> Copied</> : <><Copy size={12} /> Copy</>}
+                      </button>
+                    </div>
+                    <textarea
+                      rows={2}
+                      value={draftSocial.hook}
+                      onChange={(e) => setDraftSocial({ ...draftSocial, hook: e.target.value })}
+                      placeholder="Opening paradox hook..."
+                    />
+                  </div>
+
+                  <div className="field">
+                    <div className="field-row">
+                      <label>Post Caption / Description</label>
+                      <button type="button" className="copy-mini" onClick={() => copyText("caption", draftSocial.caption)}>
+                        {copiedKey === "caption" ? <><Check size={12} /> Copied</> : <><Copy size={12} /> Copy</>}
+                      </button>
+                    </div>
+                    <textarea
+                      rows={4}
+                      value={draftSocial.caption}
+                      onChange={(e) => setDraftSocial({ ...draftSocial, caption: e.target.value })}
+                      placeholder="Ready-to-paste YouTube Shorts / TikTok / Reels caption..."
+                    />
+                  </div>
+
+                  <div className="field">
+                    <div className="field-row">
+                      <label>Hashtags</label>
+                      <button type="button" className="copy-mini" onClick={() => copyText("hashtags", draftSocial.hashtags)}>
+                        {copiedKey === "hashtags" ? <><Check size={12} /> Copied</> : <><Copy size={12} /> Copy</>}
+                      </button>
+                    </div>
+                    <input
+                      value={draftSocial.hashtags}
+                      onChange={(e) => setDraftSocial({ ...draftSocial, hashtags: e.target.value })}
+                      placeholder="#shorts #animatedshorts #science..."
+                    />
+                  </div>
+
+                  <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 8 }}>
+                    <button className="btn btn-primary" onClick={saveMeta} disabled={saving}>
+                      {savedToast ? <><Check size={15} /> Saved!</> : saving ? "Saving..." : "Save Social Copy"}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn"
+                      onClick={() => copyText("all", `${draftSocial.caption}\n\n${draftSocial.hashtags}`.trim())}
+                    >
+                      {copiedKey === "all" ? <><Check size={14} /> Copied Post!</> : <><Copy size={14} /> Copy Caption + Hashtags</>}
+                    </button>
+                  </div>
+                </div>
+              )}
+
               {tab === "script" && (
                 <div className="script-box">{selected.script || "No SCRIPT.md found for this short yet."}</div>
               )}
@@ -472,6 +682,79 @@ export default function App() {
         </div>
       )}
 
+      {/* Clean Delete Confirmation Modal */}
+      {confirmDelete && (
+        <div className="overlay" style={{ zIndex: 60 }} onClick={() => setConfirmDelete(null)}>
+          <div className="small-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-head" style={{ marginBottom: 12 }}>
+              <h2 style={{ margin: 0, fontSize: 18, color: "var(--danger)" }}>Delete "{confirmDelete.title}"?</h2>
+              <button className="btn" onClick={() => setConfirmDelete(null)} style={{ padding: 6 }}>
+                <X size={16} />
+              </button>
+            </div>
+            <p style={{ fontSize: 13, color: "var(--muted)", lineHeight: 1.55, marginTop: 0 }}>
+              Choose whether to hide this short from the dashboard only, or permanently delete its rendered MP4, stills, script, and audio files from disk.
+            </p>
+            <div style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: 16 }}>
+              <button className="btn" style={{ justifyContent: "center" }} onClick={() => deleteProject(confirmDelete, false)}>
+                Remove from Dashboard Only (Keep Files)
+              </button>
+              <button className="btn btn-danger" style={{ justifyContent: "center" }} onClick={() => deleteProject(confirmDelete, true)}>
+                <Trash2 size={15} /> Delete Project & Rendered Files
+              </button>
+              <button className="btn" style={{ justifyContent: "center", background: "transparent" }} onClick={() => setConfirmDelete(null)}>
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Codex Connection Info Modal */}
+      {showCodexInfo && (
+        <div className="overlay" style={{ zIndex: 60 }} onClick={() => setShowCodexInfo(false)}>
+          <div className="small-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-head" style={{ marginBottom: 12 }}>
+              <h2 style={{ margin: 0, fontSize: 18, display: "flex", alignItems: "center", gap: 8 }}>
+                <Bot size={18} color="var(--accent-2)" /> OpenAI Codex Connection
+              </h2>
+              <button className="btn" onClick={() => setShowCodexInfo(false)} style={{ padding: 6 }}>
+                <X size={16} />
+              </button>
+            </div>
+            {codexStatus.available ? (
+              <div style={{ fontSize: 13, lineHeight: 1.6 }}>
+                <p style={{ color: "var(--green)", fontWeight: 600, marginTop: 0 }}>
+                  Codex CLI detected and ready!
+                </p>
+                <p style={{ color: "var(--muted)" }}>
+                  Path: <code>{codexStatus.path}</code>
+                </p>
+                <p style={{ color: "var(--muted)" }}>
+                  Create any Draft card with <strong>+ Track New Short</strong>, open it, and click <strong>Generate with Codex</strong> to build & render directly inside the app.
+                </p>
+              </div>
+            ) : (
+              <div style={{ fontSize: 13, lineHeight: 1.6, color: "var(--muted)" }}>
+                <p style={{ marginTop: 0 }}>
+                  <code>codex</code> CLI was not found on your PATH yet. To enable 1-click in-app generation with Codex:
+                </p>
+                <div className="script-box" style={{ padding: 12, marginBottom: 12 }}>
+                  npm install -g @openai/codex{"\n"}codex login
+                </div>
+                <p>
+                  Because this repo already stores the skill at <code>.agents/skills/cartoon-3d-short/SKILL.md</code>, Codex will automatically follow the exact same pipeline as Antigravity!
+                </p>
+              </div>
+            )}
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 14 }}>
+              <button className="btn" onClick={checkCodex}>Re-check</button>
+              <button className="btn btn-primary" onClick={() => setShowCodexInfo(false)}>Done</button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* New Short Modal */}
       {showNew && (
         <div className="overlay" onClick={() => setShowNew(false)}>
@@ -487,11 +770,11 @@ export default function App() {
               <input required placeholder="e.g. Why Elevators Have Mirrors" value={newTitle} onChange={(e) => setNewTitle(e.target.value)} />
             </div>
             <div className="field">
-              <label>Topic / Hook Notes</label>
-              <textarea rows={3} placeholder="Key twist, analogy, props..." value={newNotes} onChange={(e) => setNewNotes(e.target.value)} />
+              <label>Topic / Hook Notes (optional)</label>
+              <textarea rows={3} placeholder="Optional script ideas, twist, or leave blank for AGY / Codex to research..." value={newNotes} onChange={(e) => setNewNotes(e.target.value)} />
             </div>
             <div className="field">
-              <label>Captions</label>
+              <label>On-Screen Captions</label>
               <button type="button" className="btn" onClick={() => setNewCaptions(!newCaptions)}>
                 <Subtitles size={15} /> {newCaptions ? "Stickman Captions ON (default)" : "Captions OFF"}
               </button>

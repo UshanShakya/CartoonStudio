@@ -24,7 +24,7 @@ User rules that apply:
 - **Mandatory All-Shot QA Still Check BEFORE rendering:** Run `node scripts/qa-stills.mjs <Comp> out/<slug>/stills/qa_ <one_frame_per_shot> 0.5` and inspect EVERY shot image to catch clipping, blocked faces, or awkward props before starting the full render.
 - **Clean Props & Character Motion:** Prefer crisp 2D plum-ink vector prop cards (`src/components/HeroProps.ts`) and handheld props over blocky 3D primitives; use `idleMotion()` for natural breathing/bobbing; always use transparent radial-gradient soft contact shadows (never unbacked multiply quads).
 - **WebGL Stability & Chunked Renders:** Always keep `<EffectComposer multisampling={4}>` (never `0`, which produces blank blue frames with `InkPass`). Render in 4 chunks (`--frames ... --concurrency 2 --gl angle`), updating `projects.json` `progress` after each chunk so the user's React Creator App updates live, then stitch + upscale cleanly to 2K (`1440x2560`) via `ffmpeg`.
-- **Servers & Git:** Never start the dashboard servers unprompted (user runs `npm run dashboard`). Commit every completed change/feature cleanly to git (repo-local personal config).
+- **Servers & Git:** Never start the dashboard servers unprompted (user runs `npm run dashboard`). Always generate ready-to-post `social: { hook, caption, hashtags }` in `projects.json` for every short. Commit every completed change/feature cleanly to git (repo-local personal config).
 - "Just do it" once the script is approved (or when triggered from a dashboard draft).
 
 ## Pipeline
