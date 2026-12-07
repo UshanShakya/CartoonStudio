@@ -2,6 +2,7 @@ import React from "react";
 import { Composition } from "remotion";
 import { SimShort, SIM_FRAMES } from "./videos/sim/Sim";
 import { ElecShort, ELEC_FRAMES } from "./videos/elec/Elec";
+import { TwinShort, TWIN_FRAMES } from "./videos/twin/Twin";
 
 export const RemotionRoot: React.FC = () => {
   return (
@@ -18,6 +19,14 @@ export const RemotionRoot: React.FC = () => {
         id="ElecShort"
         component={ElecShort}
         durationInFrames={ELEC_FRAMES}
+        fps={30}
+        width={720}
+        height={1280}
+      />
+      <Composition
+        id="TwinShort"
+        component={TwinShort}
+        durationInFrames={TWIN_FRAMES}
         fps={30}
         width={720}
         height={1280}

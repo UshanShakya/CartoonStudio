@@ -6,7 +6,12 @@
     "compositionId": "ElecShort",
     "durationSec": 64.3,
     "notes": "Steampunk 3D world with animated stickman on-screen text & floating callouts.",
-    "tags": ["history", "science", "what-if", "steampunk"],
+    "tags": [
+      "history",
+      "science",
+      "what-if",
+      "steampunk"
+    ],
     "links": {
       "youtube": "",
       "tiktok": "",
@@ -14,5 +19,26 @@
     },
     "progress": null,
     "updatedAt": "2026-12-07T09:17:00.000Z"
+  },
+  "what-if-you-went-to-space-and-returned-younger-than-your-twin": {
+    "title": "What if you went to space and returned younger than your twin?",
+    "status": "Ready",
+    "captions": true,
+    "compositionId": "TwinShort",
+    "durationSec": 59.53,
+    "notes": "The Man Who Returned Younger Than His Twin — Einstein's Twin Paradox with crisp 2D hero props, idle motion, and well-spaced animated captions.",
+    "tags": [
+      "space",
+      "physics",
+      "relativity",
+      "twin-paradox"
+    ],
+    "links": {
+      "youtube": "",
+      "tiktok": "",
+      "reels": ""
+    },
+    "progress": null,
+    "updatedAt": "2026-12-07T11:09:30.000Z"
   }
 }
