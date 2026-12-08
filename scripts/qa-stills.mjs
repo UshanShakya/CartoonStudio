@@ -15,9 +15,9 @@ fs.mkdirSync(path.dirname(path.resolve(prefix + "0.jpg")), { recursive: true });
 
 const chromeCandidates = [
   "C:/Program Files/Google/Chrome/Application/chrome.exe",
+  path.join(process.env.HOME || "", ".cache/ms-playwright/chromium_headless_shell-1255/chrome-headless-shell-linux64/chrome-headless-shell"),
   "/usr/bin/google-chrome",
   "/usr/bin/chromium",
-  path.join(process.env.HOME || "", ".cache/ms-playwright/chromium-1255/chrome-linux64/chrome"),
 ];
 const browserExecutable = process.env.REMOTION_BROWSER_EXECUTABLE || chromeCandidates.find((p) => p && fs.existsSync(p));
 const chromiumOptions = { gl: "angle" };
