@@ -102,30 +102,21 @@
     "progress": null,
     "updatedAt": "2026-12-07T11:53:00.000Z"
   },
-  "stupid-wish-from-a-genie": {
-    "title": "Stupid wish from a genie",
+  "pirate-eye-patch": {
+    "title": "Pirate-eye-patch",
     "status": "Ready",
     "captions": true,
-    "compositionId": "GenieShort",
-    "durationSec": 45.73,
-    "notes": "Genie offers one wish (budget cuts) — stickman wishes to fly to save on Uber, forgets to wish for landing, knocks on an airplane window, and drifts into deep space.",
-    "social": {
-      "hook": "He got ONE wish from a genie and used it to avoid paying for Uber… and immediately regretted it.",
-      "caption": "Budget cuts meant only one wish. Unlimited money? Immortality? Infinite knowledge? Nope—he wished to fly so he'd never pay for an Uber again.\n\nSmall problem: landing costs a second wish.\n\nFrom knocking on an airplane window at 35,000 feet to explaining his life choices to an astronaut in deep space… would you have just taken the bus? 💀🧞‍♂️",
-      "hashtags": "#geniewish #comedyshorts #animatedshorts #stickman #animation #funnyshorts #3danimation #shorts"
-    },
-    "tags": [
-      "comedy",
-      "genie",
-      "stickman",
-      "animation"
-    ],
+    "notes": "",
     "links": {
       "youtube": "",
       "tiktok": "",
       "reels": ""
     },
-    "progress": null,
-    "updatedAt": "2026-12-08T01:58:00.000Z"
+    "social": {
+      "hook": "",
+      "caption": "",
+      "hashtags": ""
+    },
+    "updatedAt": "2026-12-08T05:22:23.967Z"
   }
 }

@@ -1,0 +1,203 @@
+CARTOONSTUDIO SKILLS GUIDE
+==========================
+
+Use this guide to choose a skill, combine skills, and tell Codex what to make.
+You can use the exact skill names in a normal message. You do not need to
+remember command syntax. If you name a skill, Codex can read its instructions.
+
+START HERE: MAKE A REEL
+-----------------------
+1. Pick the subject and the finished style you want from the animation list.
+2. For the opening and social caption, add ig-reel and ig-caption.
+3. If you want the voice from the pirate short, ask for "Kokoro am_michael,
+   speed 1.12, like the pirate short". Otherwise specify a voice or let the
+   selected animation skill use its default.
+4. Specify duration, vertical size, narration, subtitles, music, and sound
+   effects if they matter. Ask for a final MP4 and review stills.
+5. Ask Codex to save the title, hook, post caption and hashtags to the relevant
+   project in projects.json if you want them in the dashboard.
+
+Copy and edit this request:
+
+  Use ig-reel for the opening and script, ig-caption for the Instagram post,
+  and stick-figure to make a vertical short about [TOPIC]. Use the Kokoro voice
+  from the pirate short, animated word captions, music and sound effects.
+  Check the facts, inspect stills, render the MP4, and save the title, hook,
+  caption and hashtags to the [PROJECT NAME] project in projects.json.
+
+The output of ig-reel and ig-caption is writing. The animation skill still
+needs to produce the actual picture, audio and video. Scores from Instagram
+skills are rough editing aids, not predictions of views or guarantees of
+accuracy. Check historical/scientific claims and use your own analytics to
+learn what your audience responds to.
+
+ANIMATION AND VIDEO SKILLS
+--------------------------
+
+Full narrated shorts:
+
+* cartoon-3d-short — A roughly 55–70 second story with 2D cartoon characters
+  in a colourful 3D world, narration, effects, captions and a 2K workflow.
+  Good for a surprising historical or science story, like the bridge video.
+* stick-figure — A roughly 30–45 second, colourful stick-person explainer
+  with quick shots, narration and timed subtitles. The pirate short used this.
+* zach-d-films — A three.js 3D cartoon explainer with people, props and impact
+  effects; useful for a visual "what if" or "could X stop Y?" story.
+* zach-3d-films — Another name for zach-d-films, using the same engine. Pick
+  either name; you do not need both for one video.
+
+Shorter visual scenes and inserts:
+
+* breakdown — A labelled exploded view, such as the layers inside a phone.
+* dan-koe — Minimal black-and-white branching line art for ideas or choices.
+* graph — An animated line chart and counting number. Supply real data points.
+* kurzgesagt — A flat-vector space scene with planets and labels.
+* low-poly — A retro, low-resolution 3D look for a short scene or story.
+* map-route — A route drawing on a stylized 3D map with a destination pin.
+* minecraft — A voxel-style animated build, such as a block-by-block cottage.
+* minimalistic-graphics — Simple animated line art, steps and a moving dot.
+
+These shorter-scene skills start from specific templates. A substantially
+new subject may need custom scene work; combining scenes with a full short
+requires editing, timing and audio mixing. Do not assume every template
+produces a complete narrated reel or an audio track by itself.
+
+Related video work:
+
+* stream-clips — Find or cut vertical highlights from a longer stream or video,
+  with captions and a suggested post. Useful for existing footage.
+* imagegen — Create or edit a bitmap illustration, background or other visual
+  asset for a video. It creates images; animating them is separate work.
+
+INSTAGRAM AND WRITING SKILLS
+----------------------------
+
+* ig-reel — Develop hook options, a spoken script, on-screen text and a beat
+  sheet. Use this to plan the opening and structure of a reel.
+* ig-caption — Draft and review an Instagram post caption and hashtags. This
+  is the text under the post, not the subtitles burned into the video.
+* ig-human — Review wording for repetitive or unnatural phrasing. Its scores
+  are local heuristics; they cannot determine whether text was written by AI.
+* ig-viral — Research examples and compare performance relative to their
+  accounts, when appropriate data is accessible. It suggests patterns, not a
+  guaranteed viral formula.
+* ig-audit — Review actual post performance or retention data that you provide.
+* ig-plan — Plan content topics, formats and a posting schedule.
+* ig-repurpose — Turn a longer script, article, recording or transcript into
+  ideas for several separate posts.
+* ig-carousel — Plan a swipe post, its slide copy and visual files.
+* ig-story — Plan Instagram Story frames, prompts and stickers.
+* ig-profile — Review and suggest changes to a profile, bio and pinned content.
+* ig-comment — Draft comments on other people's posts.
+* ig-reply — Draft responses to comments on your own posts.
+* ig-dm — Draft an individual message, collaboration pitch or follow-up.
+
+The Instagram skills prepare content and advice. They do not post, comment or
+send messages for you. Share source material or analytics when a task needs it;
+Codex should not invent facts, results or account metrics.
+
+COMBINATIONS TO TRY
+-------------------
+
+1. History cartoon: ig-reel + cartoon-3d-short + ig-caption
+   "Make a 60-second short about [HISTORICAL EVENT]. Research the facts, write
+   three hooks, animate it in the cartoon-3d-short style, and save the social
+   caption and hashtags to the project. Use the Kokoro pirate voice."
+
+2. Science question: ig-reel + stick-figure + ig-caption
+   "Explain [SCIENCE QUESTION] in a 40-second stick-figure reel. Start with a
+   strong accurate hook, use the pirate voice, animate word captions, and
+   prepare an Instagram caption."
+
+3. 3D experiment: ig-reel + zach-d-films + ig-caption
+   "Make a 3D cartoon short about whether [THING] could stop [OTHER THING].
+   Research the answer, show the mechanism, and write a hook and caption."
+
+4. Space story with an insert: ig-reel + kurzgesagt + stick-figure
+   "Make a stick-figure short explaining [SPACE TOPIC]. Add a flat-vector
+   planet scene as an insert, then match the voice, timing and subtitles."
+
+5. Historical journey: ig-reel + map-route + cartoon-3d-short
+   "Tell the story of [JOURNEY] in the cartoon-3d-short style and use an
+   animated map to show the route. Check the dates and route against sources."
+
+6. Product explanation: ig-reel + breakdown + ig-caption
+   "Explain the parts of [DEVICE] in a short, using a labelled exploded view.
+   Write the hook and a post caption. Use these verified part names: [LIST]."
+
+7. Data story: ig-reel + graph + stick-figure
+   "Turn these real figures into a narrated stick-figure short. Use an
+   animated graph for the numbers: [VALUES AND DATES]. Do not invent data."
+
+8. Voxel build: minecraft + ig-reel + ig-caption
+   "Create a voxel build of [SUBJECT], with a short hook and post caption.
+   Add narration in the pirate voice if the scene and timing support it."
+
+9. Reuse a long recording: stream-clips + ig-repurpose + ig-caption
+   "Find the best self-contained moments in [VIDEO OR TRANSCRIPT], make
+   vertical clips where source footage is available, and write a caption for
+   each. Keep claims faithful to the original."
+
+10. Improve from evidence: ig-audit + ig-reel + ig-plan
+    "Review these reel insights [DATA]. Identify patterns with their sample
+    size, propose new hooks, and build a realistic content plan."
+
+Mixing visual styles is possible but is not automatic. Ask for the desired
+sequence and a single final MP4, so the scenes, aspect ratio, captions and
+sound can be assembled and checked together.
+
+DASHBOARD: WHERE THINGS APPEAR
+------------------------------
+
+* Overview: the project title, status, captions setting and notes. Edit the
+  title and use Save Changes.
+* Post / Social: the opening hook, post caption and hashtags. You can edit,
+  copy and save these with Save Social Copy. Regenerate Caption & Hashtags
+  gives you a suggestion to review; choose Use Suggestion and then Save Social
+  Copy to keep it. It leaves the video alone. These fields are separate from
+  the word-by-word subtitles inside the rendered video.
+* Script: text from the project's SCRIPT.md when present.
+* Audio: the final mix and dry narration when the project saves them in one of
+  the supported project audio locations. A deliberately silent visual may have
+  no audio to show.
+* Stills: project screenshots and QA images when present.
+
+Open a project and use Build your prompt to choose an animation style, optional
+visual insert, writing helpers, voice and size. Review or edit the generated
+prompt, then choose Generate with Codex or Copy Prompt. The Hook structure
+selector defaults to one integrated opening; choose a separate teaser only
+when you want the full video to start after it. Changing the selectors
+rebuilds the prompt. The generated prompt asks Codex to save title and social
+copy when created; you can also enter and save them in the dashboard yourself.
+An output stored in out/<project-slug>/ is discoverable by the dashboard.
+
+OTHER AVAILABLE HELPERS
+-----------------------
+
+* canva:canva-agent-guide — route a Canva design task to the right workflow.
+* canva:canva-instagram-post — create an editable post, Story or carousel.
+* canva:canva-social-media-campaign — create a coordinated social campaign.
+* canva:canva-create-flyer — design a single printable flyer.
+* canva:canva-product-ad — build an ad around your product image.
+* canva:canva-thumbnail-maker — create a YouTube thumbnail from video stills.
+* canva:canva-resize-for-social-media — resize existing artwork for channels.
+* canva:canva-autofill — fill a Canva template with structured content.
+* canva:canva-bulk-create — create a set of designs from tabular data.
+* canva:canva-brand-check — review a design against a brand kit.
+* canva:canva-design-feedback — critique a design without changing it.
+* canva:canva-implement-feedback — apply clear reviewer comments.
+* canva:canva-edit-design — edit text, media or layout in an existing design.
+* canva:canva-cli — work programmatically with Canva resources and local files.
+* visualize:visualize builds interactive explanations and visual comparisons.
+* pages:write-page, pages:maintain-space, pages:organize-space and
+  pages:manage-schedules help with requested ChatGPT Pages and Spaces.
+* sites:sites and sites:sites-remix build, manage or remix websites.
+* work-pets:create-pet, work-pets:pets and work-pets:update-pet manage animated
+  companions in ChatGPT Work, not general video characters.
+* skill-creator and skill-installer create, update or install skills;
+  plugin-management:plugin-management helps discover or manage plugins.
+* openai-docs helps with ChatGPT/Codex product and onboarding questions.
+
+Some helpers use external services or accounts and may require a connection.
+Give a clear request and the materials you want used. Existing user preferences
+and your instructions take priority over general skill defaults.

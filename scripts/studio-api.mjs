@@ -6,6 +6,9 @@
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
+import os from "node:os";
+import { randomUUID } from "node:crypto";
+import { fileURLToPath } from "node:url";
 import { spawn, spawnSync } from "node:child_process";
 
 const ROOT = path.resolve(process.cwd());
@@ -50,7 +53,7 @@ function checkCodex() {
   return { available: false, path: null };
 }
 
-function scanProjects() {
+export function scanProjects() {
   const saved = readManifest();
   const slugs = new Set(Object.keys(saved));
 
@@ -82,7 +85,7 @@ function scanProjects() {
     if (fs.existsSync(outPath)) {
       const entries = fs.readdirSync(outPath);
       const mp4s = entries
-        .filter((f) => f.endsWith(".mp4") && !/^part\d+\.mp4$/i.test(f))
+        .filter((f) => /\.mp4$/i.test(f) && !/^(?:silent|part\d+|chunk\d+)(?:[._-].*)?\.mp4$/i.test(f))
         .map((f) => ({ f, st: fs.statSync(path.join(outPath, f)) }))
         .sort((a, b) => (b.f.includes("2k") ? 1 : 0) - (a.f.includes("2k") ? 1 : 0) || b.st.size - a.st.size);
       if (mp4s.length) {
@@ -109,13 +112,40 @@ function scanProjects() {
     const scriptFile = path.join(shortPath, "SCRIPT.md");
     if (fs.existsSync(scriptFile)) {
       scriptText = fs.readFileSync(scriptFile, "utf8");
+    } else if (fs.existsSync(path.join(outPath, "SCRIPT.md"))) {
+      scriptText = fs.readFileSync(path.join(outPath, "SCRIPT.md"), "utf8");
+    } else if (fs.existsSync(path.join(outPath, "script.json"))) {
+      try {
+        const lines = JSON.parse(fs.readFileSync(path.join(outPath, "script.json"), "utf8"));
+        if (Array.isArray(lines) && lines.every((line) => typeof line === "string")) scriptText = lines.join("\n\n");
+      } catch { /* A malformed script should not prevent other projects loading. */ }
     }
-    const voiceFile = fs.existsSync(path.join(shortPath, "voice", "voice.wav"))
-      ? `/media/${slug}-short/voice/voice.wav`
-      : null;
-    const mixFile = fs.existsSync(path.join(shortPath, "audio", "mix.wav"))
-      ? `/media/${slug}-short/audio/mix.wav`
-      : null;
+    // Both the Remotion and standalone animation skills keep audio beside their
+    // output, but use different names for the dry voice. Prefer the established
+    // short-folder convention when both layouts exist.
+    const findAudio = (candidates) => {
+      for (const parts of candidates) {
+        if (fs.existsSync(path.join(ROOT, ...parts))) {
+          return `/media/${parts.map(encodeURIComponent).join("/")}`;
+        }
+      }
+      return null;
+    };
+    const voiceFile = findAudio([
+      [`${slug}-short`, "voice", "voice.wav"],
+      [`${slug}-short`, "audio", "vo.wav"],
+      ["out", slug, "voice", "voice.wav"],
+      ["out", slug, "audio", "voice.wav"],
+      ["out", slug, "audio", "vo.wav"],
+      ["out", slug, "narration-only.mp3"],
+    ]);
+    const mixFile = findAudio([
+      [`${slug}-short`, "audio", "mix.wav"],
+      ["out", slug, "audio", "mix.wav"],
+      ["out", slug, "mix.wav"],
+      ["out", slug, "audio", "mix.mp3"],
+      ["out", slug, "mix.mp3"],
+    ]);
 
     let defaultTitle = slug.charAt(0).toUpperCase() + slug.slice(1);
     const m = scriptText.match(/^#\s+"?([^"\n—]+)"?/m);
@@ -185,7 +215,7 @@ function serveMedia(req, res, relUrl) {
   }
 }
 
-const server = http.createServer((req, res) => {
+export const server = http.createServer((req, res) => {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE, OPTIONS");
   res.setHeader("Access-Control-Allow-Headers", "Content-Type");
@@ -291,14 +321,33 @@ const server = http.createServer((req, res) => {
     return;
   }
 
-  // Live SSE Codex generation for any draft!
-  if (url.pathname.startsWith("/api/agent/generate/") && req.method === "GET") {
+  // Send the exact prompt from the editor over stdin, never through a shell.
+  if (url.pathname.startsWith("/api/agent/generate/") && req.method === "POST") {
     const slug = decodeURIComponent(url.pathname.slice("/api/agent/generate/".length));
+    let body = "";
+    req.setEncoding("utf8");
+    req.on("data", (chunk) => {
+      body += chunk;
+      if (body.length > 65536) req.destroy();
+    });
+    req.on("end", () => {
+    let prompt, mode;
+    try {
+      ({ prompt, mode } = JSON.parse(body));
+      if (typeof prompt !== "string" || !prompt.trim() || prompt.length > 60000) throw new Error("A prompt is required (maximum 60,000 characters).");
+      if (mode !== undefined && mode !== "social") throw new Error("Unknown generation mode.");
+    } catch (err) {
+      res.writeHead(400, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ error: String(err.message || err) }));
+      return;
+    }
     res.writeHead(200, {
       "Content-Type": "text/event-stream",
       "Cache-Control": "no-cache",
       Connection: "keep-alive",
+      "X-Accel-Buffering": "no",
     });
+    res.flushHeaders();
     const send = (obj) => res.write(`data: ${JSON.stringify(obj)}\n\n`);
     const codex = checkCodex();
     if (!codex.available) {
@@ -307,20 +356,15 @@ const server = http.createServer((req, res) => {
       return;
     }
 
-    const saved = readManifest();
-    const meta = saved[slug] || { title: slug };
-    const prompt = [
-      `Use the cartoon-3d-short skill in .agents/skills/cartoon-3d-short/SKILL.md to generate the short for draft "${slug}" in projects.json.`,
-      `Title: "${meta.title || slug}".`,
-      meta.notes ? `User notes: ${meta.notes}` : "",
-      `Follow every rule in SKILL.md: generate SCRIPT.md, voice.wav + words.json, social hook/caption/hashtags in projects.json, 3D world + animated captions, mandatory all-shot QA stills (scripts/qa-stills.mjs), audio mix (-14 LUFS), 4-chunk render updating projects.json progress live, final 2K MP4, and commit to git.`,
-    ]
-      .filter(Boolean)
-      .join(" ");
-
-    send({ phase: "starting", message: `Launching Codex CLI for "${meta.title || slug}"...` });
-
-    const child = spawn("codex", ["exec", "--full-auto", prompt], { cwd: ROOT, shell: true });
+    send({ phase: "starting", message: `Launching Codex CLI for "${slug}"...` });
+    // Windows command shims require a shell; the only shell arguments are fixed.
+    const outputFile = mode === "social" ? path.join(os.tmpdir(), `cartoon-social-${randomUUID()}.json`) : null;
+    const args = ["exec", "--sandbox", mode === "social" ? "read-only" : "workspace-write"];
+    if (outputFile) args.push("--output-schema", path.join(ROOT, "scripts", "social-output-schema.json"), "--output-last-message", outputFile);
+    args.push("-");
+    const child = spawn(codex.path, args, { cwd: ROOT, shell: process.platform === "win32" });
+    child.stdin.on("error", () => {});
+    child.stdin.end(prompt);
     const onChunk = (buf) => {
       for (const line of buf.toString().split(/\r?\n/)) {
         if (line.trim()) send({ phase: "log", message: line.trim() });
@@ -328,11 +372,28 @@ const server = http.createServer((req, res) => {
     };
     child.stdout.on("data", onChunk);
     child.stderr.on("data", onChunk);
-    child.on("close", (code) => {
-      send({ phase: code === 0 ? "done" : "error", code, message: code === 0 ? "Codex generation complete!" : `Codex exited with code ${code}` });
+    let spawnError = null;
+    child.on("error", (err) => { spawnError = err.message; });
+    child.on("close", (code, signal) => {
+      if ((code !== 0 || spawnError) && outputFile && fs.existsSync(outputFile)) fs.unlinkSync(outputFile);
+      if (code === 0 && !spawnError && outputFile) {
+        try {
+          const social = JSON.parse(fs.readFileSync(outputFile, "utf8"));
+          if (typeof social.caption !== "string" || !social.caption.trim() || typeof social.hashtags !== "string") throw new Error("Missing caption or hashtags.");
+          send({ phase: "social", caption: social.caption, hashtags: social.hashtags });
+        } catch (err) {
+          send({ phase: "error", message: `Could not read the generated social copy: ${err.message}` });
+          res.end();
+          return;
+        } finally {
+          if (fs.existsSync(outputFile)) fs.unlinkSync(outputFile);
+        }
+      }
+      send({ phase: code === 0 && !spawnError ? "done" : "error", code, message: spawnError ? `Could not start Codex: ${spawnError}` : code === 0 ? "Codex generation complete!" : `Codex exited ${signal ? `on signal ${signal}` : `with code ${code}`}. Check the output above for details.` });
       res.end();
     });
-    req.on("close", () => child.kill());
+    res.on("close", () => { if (!res.writableEnded) child.kill(); });
+    });
     return;
   }
 
@@ -382,6 +443,8 @@ const server = http.createServer((req, res) => {
   res.end("Not found");
 });
 
-server.listen(PORT, () => {
-  console.log(`Shorts Studio API listening on http://localhost:${PORT}`);
-});
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  server.listen(PORT, () => {
+    console.log(`Shorts Studio API listening on http://localhost:${PORT}`);
+  });
+}

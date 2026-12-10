@@ -1,0 +1,9 @@
+{
+  "type": "object",
+  "properties": {
+    "caption": { "type": "string" },
+    "hashtags": { "type": "string" }
+  },
+  "required": ["caption", "hashtags"],
+  "additionalProperties": false
+}

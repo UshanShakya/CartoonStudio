@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { animationStyles, additionalHelpers, writingOptions, voiceOptions, hookOptions, buildGenerationPrompt, buildSocialPrompt } from "./generation";
 import {
   Clapperboard,
   Plus,
@@ -75,6 +76,16 @@ export default function App() {
   const [showNew, setShowNew] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState<Project | null>(null);
   const [showCodexInfo, setShowCodexInfo] = useState(false);
+  const [style, setStyle] = useState("cartoon-3d-short");
+  const [insert, setInsert] = useState("");
+  const [writing, setWriting] = useState("both");
+  const [helper, setHelper] = useState("");
+  const [voice, setVoice] = useState("kokoro");
+  const [hookStructure, setHookStructure] = useState("integrated");
+  const [resolution, setResolution] = useState("1080 × 1920");
+  const [agentPrompt, setAgentPrompt] = useState("");
+  const [agentLog, setAgentLog] = useState<string[]>([]);
+  const [socialSuggestion, setSocialSuggestion] = useState<{ slug: string; caption: string; hashtags: string } | null>(null);
 
   // Codex CLI detection
   const [codexStatus, setCodexStatus] = useState<{ available: boolean; path: string | null }>({
@@ -160,6 +171,13 @@ export default function App() {
     }
   }, [selected?.slug]);
 
+  useEffect(() => {
+    if (selected) setAgentPrompt(buildGenerationPrompt(
+      { slug: selected.slug, title: draftTitle || selected.title, notes: draftNotes },
+      { style, insert, writing, helper, voice, hook: hookStructure, captions: draftCaptions, resolution },
+    ));
+  }, [selected?.slug, draftTitle, draftNotes, draftCaptions, style, insert, writing, helper, voice, hookStructure, resolution]);
+
   const filtered = useMemo(() => {
     return projects.filter((p) => {
       if (filter !== "All" && p.status !== filter) return false;
@@ -205,6 +223,26 @@ export default function App() {
       await loadProjects(true);
       setSavedToast(true);
       setTimeout(() => setSavedToast(false), 1800);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const saveSocial = async () => {
+    if (!selected) return;
+    setSaving(true);
+    try {
+      const res = await fetch(`/api/projects/${encodeURIComponent(selected.slug)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ social: draftSocial }),
+      });
+      if (!res.ok) throw new Error(`Could not save social copy (HTTP ${res.status}).`);
+      await loadProjects(true);
+      setSavedToast(true);
+      setTimeout(() => setSavedToast(false), 1800);
+    } catch (err) {
+      setRenderState({ active: false, label: "Social Copy Generation", current: 0, total: 100, message: err instanceof Error ? err.message : String(err) });
     } finally {
       setSaving(false);
     }
@@ -269,40 +307,62 @@ export default function App() {
     };
   };
 
-  const startCodexGenerate = (p: Project) => {
+  const startCodexGenerate = async (p: Project, prompt = agentPrompt, mode?: "social") => {
     if (!codexStatus.available) {
       setShowCodexInfo(true);
       return;
     }
-    setRenderState({ active: true, label: "Codex Live Generation", current: 15, total: 100, message: `Launching Codex CLI for "${p.title}"...` });
-    const es = new EventSource(`/api/agent/generate/${encodeURIComponent(p.slug)}`);
-    es.onmessage = (ev) => {
-      const d = JSON.parse(ev.data);
-      if (d.phase === "done") {
-        setRenderState({ active: false, label: "Codex Live Generation", current: 100, total: 100, message: d.message || "Codex finished!" });
-        es.close();
+    if (!prompt.trim()) return;
+    const label = mode === "social" ? "Social Copy Generation" : "Codex Live Generation";
+    if (mode === "social") setSocialSuggestion(null);
+    setAgentLog([]);
+    setRenderState({ active: true, label, current: 0, total: 0, message: `Launching Codex CLI for "${p.title}"...` });
+    let receivedTerminalEvent = false;
+    const onMessage = (d: { phase: string; message?: string; caption?: string; hashtags?: string }) => {
+      if (d.message) setAgentLog((lines) => [...lines, d.message!].slice(-80));
+      if (d.phase === "social" && typeof d.caption === "string" && typeof d.hashtags === "string") {
+        setSocialSuggestion({ slug: p.slug, caption: d.caption, hashtags: d.hashtags });
+      } else if (d.phase === "done") {
+        receivedTerminalEvent = true;
+        setRenderState({ active: false, label, current: 100, total: 100, message: mode === "social" ? "Social suggestions are ready to review below." : d.message || "Codex finished!" });
         loadProjects(true);
       } else if (d.phase === "error") {
-        setRenderState({ active: false, label: "Codex Live Generation", current: 0, total: 100, message: d.message || "Codex error" });
-        es.close();
+        receivedTerminalEvent = true;
+        setRenderState({ active: false, label, current: 0, total: 100, message: d.message || "Codex error" });
       } else if (d.message) {
-        setRenderState((prev) => ({
+        setRenderState({
           active: true,
-          label: "Codex Live Generation",
-          current: Math.min(92, (prev?.current || 15) + 2),
-          total: 100,
+          label,
+          current: 0,
+          total: 0,
           message: d.message,
-        }));
+        });
       }
     };
-    es.onerror = () => {
-      es.close();
-      setRenderState((prev) => (prev ? { ...prev, active: false, message: "Codex stream closed" } : null));
-    };
+    try {
+      const res = await fetch(`/api/agent/generate/${encodeURIComponent(p.slug)}`, {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ prompt, mode }),
+      });
+      if (!res.ok || !res.body) throw new Error(`Could not start generation (HTTP ${res.status}). Restart the dashboard and try again.`);
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let pending = "";
+      while (true) {
+        const { value, done } = await reader.read();
+        pending += decoder.decode(value, { stream: !done }).replace(/\r\n/g, "\n");
+        const blocks = pending.split("\n\n");
+        pending = blocks.pop() || "";
+        for (const block of blocks) {
+          const data = block.split("\n").filter((line) => line.startsWith("data:")).map((line) => line.slice(5).trimStart()).join("\n");
+          if (data) onMessage(JSON.parse(data));
+        }
+        if (done) break;
+      }
+      if (!receivedTerminalEvent) throw new Error("Codex connection closed before completion. Check the API terminal for details.");
+    } catch (err) {
+      setRenderState({ active: false, label, current: 0, total: 100, message: err instanceof Error ? err.message : String(err) });
+    }
   };
-
-  const agentPromptFor = (p: Project) =>
-    `Use the cartoon-3d-short skill to generate the short for draft "${p.slug}" ("${p.title}") from projects.json, including animated captions, social hook/caption/hashtags, all-shot QA stills, and 2K MP4.`;
 
   return (
     <div className="app-shell">
@@ -417,12 +477,10 @@ export default function App() {
               {selected.videoUrl ? (
                 <video key={selected.videoUrl} className="video-player" src={selected.videoUrl} controls playsInline />
               ) : (
-                <div className="video-player" style={{ display: "grid", placeItems: "center", color: "var(--muted)", textAlign: "center", padding: 20 }}>
+                <div className="video-player" style={{ height: 120, aspectRatio: "auto", display: "grid", placeItems: "center", color: "var(--muted)", textAlign: "center", padding: 20 }}>
                   <div>
                     <div style={{ marginBottom: 10 }}>Not rendered yet</div>
-                    <button className="btn btn-primary" disabled={renderState?.active} onClick={() => startCodexGenerate(selected)}>
-                      <Bot size={15} /> {codexStatus.available ? "Generate with Codex" : "Connect Codex"}
-                    </button>
+                    <span style={{ fontSize: 12 }}>Choose your skills and review the prompt below.</span>
                   </div>
                 </div>
               )}
@@ -433,7 +491,7 @@ export default function App() {
                     <Download size={14} /> Download
                   </a>
                 )}
-                {selected.hasCode ? (
+                {selected.hasCode && (
                   <button
                     className="btn btn-primary"
                     style={{ flex: 1, justifyContent: "center" }}
@@ -442,25 +500,59 @@ export default function App() {
                   >
                     <Play size={14} /> {renderState?.active ? "Working..." : "Re-Render"}
                   </button>
-                ) : (
-                  <button
-                    className="btn btn-primary"
-                    style={{ flex: 1, justifyContent: "center" }}
-                    disabled={renderState?.active}
-                    onClick={() => startCodexGenerate(selected)}
-                  >
-                    <Bot size={14} /> Generate w/ Codex
-                  </button>
                 )}
               </div>
 
-              <button
-                className="btn"
-                style={{ width: "100%", justifyContent: "center", fontSize: 12 }}
-                onClick={() => copyText("prompt", agentPromptFor(selected))}
-              >
-                {copiedKey === "prompt" ? <><Check size={14} /> Copied Prompt!</> : <><Terminal size={14} /> Copy Agent Prompt (AGY / Codex)</>}
-              </button>
+              <div className="generation-controls" style={{ width: "100%", display: "grid", gap: 8 }}>
+                <strong style={{ fontSize: 13 }}>Build your prompt</strong>
+                <span style={{ fontSize: 11, color: "var(--muted)" }}>Scroll down in this panel to review the prompt and generate.</span>
+                <label style={{ fontSize: 12 }}>Animation style
+                  <select value={style} onChange={(e) => { setStyle(e.target.value); if (insert === e.target.value) setInsert(""); }} style={{ width: "100%" }}>
+                    {animationStyles.map(([id, label]) => <option key={id} value={id}>{id === "cartoon-3d-short" ? "cartoon-3d-short — Cartoon 3D story" : `${label} (${id})`}</option>)}
+                  </select>
+                </label>
+                <label style={{ fontSize: 12 }}>Optional visual insert
+                  <select value={insert} onChange={(e) => setInsert(e.target.value)} style={{ width: "100%" }}>
+                    <option value="">None</option>
+                    {animationStyles.filter(([id]) => id !== style).map(([id, label]) => <option key={id} value={id}>{label} ({id})</option>)}
+                  </select>
+                </label>
+                <label style={{ fontSize: 12 }}>Writing helpers
+                  <select value={writing} onChange={(e) => setWriting(e.target.value)} style={{ width: "100%" }}>
+                    {writingOptions.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+                  </select>
+                </label>
+                <label style={{ fontSize: 12 }}>Additional Instagram helper
+                  <select value={helper} onChange={(e) => setHelper(e.target.value)} style={{ width: "100%" }}>
+                    <option value="">None</option>
+                    {additionalHelpers.map(([id, label]) => <option key={id} value={id}>{label} ({id})</option>)}
+                  </select>
+                </label>
+                <label style={{ fontSize: 12 }}>Voice
+                  <select value={voice} onChange={(e) => setVoice(e.target.value)} style={{ width: "100%" }}>
+                    {voiceOptions.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+                  </select>
+                </label>
+                <label style={{ fontSize: 12 }}>Hook structure
+                  <select value={hookStructure} onChange={(e) => setHookStructure(e.target.value)} style={{ width: "100%" }}>
+                    {hookOptions.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+                  </select>
+                </label>
+                <label style={{ fontSize: 12 }}>Output size
+                  <select value={resolution} onChange={(e) => setResolution(e.target.value)} style={{ width: "100%" }}>
+                    <option>1080 × 1920</option><option>1440 × 2560 (2K)</option>
+                  </select>
+                </label>
+                <label style={{ fontSize: 12 }}>Prompt (editable; changing options rebuilds it)
+                  <textarea value={agentPrompt} onChange={(e) => setAgentPrompt(e.target.value)} rows={8} style={{ width: "100%", resize: "vertical", fontSize: 12 }} />
+                </label>
+                <button className="btn btn-primary" disabled={renderState?.active || !agentPrompt.trim()} onClick={() => startCodexGenerate(selected)}>
+                  <Bot size={14} /> {renderState?.active ? "Working..." : codexStatus.available ? "Generate with Codex" : "Connect Codex"}
+                </button>
+                <button className="btn" onClick={() => copyText("prompt", agentPrompt)}>
+                  {copiedKey === "prompt" ? <><Check size={14} /> Copied Prompt!</> : <><Terminal size={14} /> Copy Prompt</>}
+                </button>
+              </div>
             </div>
 
             <div className="modal-right">
@@ -490,7 +582,7 @@ export default function App() {
                 <div className="progress-box">
                   <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12 }}>
                     <strong>{renderState.label}</strong>
-                    <span>{renderState.total ? Math.round((renderState.current / renderState.total) * 100) : 0}%</span>
+                    <span>{renderState.total ? `${Math.round((renderState.current / renderState.total) * 100)}%` : "In progress"}</span>
                   </div>
                   <div className="progress-bar-bg">
                     <div
@@ -499,6 +591,9 @@ export default function App() {
                     />
                   </div>
                   <div style={{ fontSize: 11, color: "var(--muted)" }}>{renderState.message}</div>
+                  {renderState.label !== "Live Render Progress" && agentLog.length > 0 && (
+                    <pre style={{ whiteSpace: "pre-wrap", maxHeight: 180, overflow: "auto", fontSize: 11 }}>{agentLog.join("\n")}</pre>
+                  )}
                 </div>
               )}
 
@@ -591,6 +686,31 @@ export default function App() {
 
               {tab === "social" && (
                 <div>
+                  <div style={{ marginBottom: 16 }}>
+                    <button
+                      type="button"
+                      className="btn"
+                      disabled={renderState?.active || saving}
+                      onClick={() => startCodexGenerate(selected, buildSocialPrompt({
+                        slug: selected.slug, title: draftTitle || selected.title, notes: draftNotes,
+                        script: selected.script, hook: draftSocial.hook, caption: draftSocial.caption, hashtags: draftSocial.hashtags,
+                      }), "social")}
+                    >
+                      <Sparkles size={14} /> Regenerate Caption &amp; Hashtags
+                    </button>
+                    <p style={{ fontSize: 12, color: "var(--muted)", marginBottom: 0 }}>Creates a suggestion to review; your hook, title and video stay unchanged. Apply and save it when ready.</p>
+                  </div>
+                  {socialSuggestion?.slug === selected.slug && (
+                    <div className="stat-card" style={{ marginBottom: 16 }}>
+                      <div className="stat-label">Generated suggestion</div>
+                      <p style={{ whiteSpace: "pre-wrap" }}>{socialSuggestion.caption}</p>
+                      <p style={{ whiteSpace: "pre-wrap" }}>{socialSuggestion.hashtags}</p>
+                      <button type="button" className="btn" onClick={() => {
+                        setDraftSocial((current) => ({ ...current, caption: socialSuggestion.caption, hashtags: socialSuggestion.hashtags }));
+                        setSocialSuggestion(null);
+                      }}>Use Suggestion</button>
+                    </div>
+                  )}
                   <div className="field">
                     <div className="field-row">
                       <label>Hook (First 3 Seconds)</label>
@@ -636,7 +756,7 @@ export default function App() {
                   </div>
 
                   <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 8 }}>
-                    <button className="btn btn-primary" onClick={saveMeta} disabled={saving}>
+                    <button className="btn btn-primary" onClick={saveSocial} disabled={saving}>
                       {savedToast ? <><Check size={15} /> Saved!</> : saving ? "Saving..." : "Save Social Copy"}
                     </button>
                     <button
@@ -657,12 +777,12 @@ export default function App() {
               {tab === "audio" && (
                 <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
                   <div className="stat-card">
-                    <div className="stat-label" style={{ marginBottom: 8 }}>Final Mix (-14 LUFS)</div>
+                    <div className="stat-label" style={{ marginBottom: 8 }}>Final Audio Mix</div>
                     {selected.mixUrl ? <audio controls src={selected.mixUrl} style={{ width: "100%" }} /> : <span style={{ color: "var(--muted)", fontSize: 13 }}>Not mixed yet</span>}
                   </div>
                   <div className="stat-card">
                     <div className="stat-label" style={{ marginBottom: 8 }}>Dry Voice Narration</div>
-                    {selected.voiceUrl ? <audio controls src={selected.voiceUrl} style={{ width: "100%" }} /> : <span style={{ color: "var(--muted)", fontSize: 13 }}>No voice.wav yet</span>}
+                    {selected.voiceUrl ? <audio controls src={selected.voiceUrl} style={{ width: "100%" }} /> : <span style={{ color: "var(--muted)", fontSize: 13 }}>No narration file found</span>}
                   </div>
                 </div>
               )}
